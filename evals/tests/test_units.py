@@ -98,3 +98,28 @@ def test_second_check_drops_a_claim_the_code_does_not_support():
     rejected = asyncio.run(verify_claims(FakeLLM(verify={"rejected": [1]}), "diff", ["real problem", "made up problem"]))
     assert rejected == {1}
     assert asyncio.run(verify_claims(FakeLLM(verify={"rejected": [7]}), "d", ["a"])) == set()
+
+
+def test_journey_tool_check_and_judge_verdict(monkeypatch):
+    from evals import judge as j
+    from evals.user_journeys import check_tools
+    assert check_tools(["create_ticket"], ["list_ticket_projects", "create_ticket"]) == (True, "as expected")
+    ok, detail = check_tools([], ["search_all_sources", "create_ticket"])
+    assert not ok and "unexpected write create_ticket" in detail
+    ok, detail = check_tools(["merge_pull_request"], ["get_pull_request"])
+    assert not ok and "missing merge_pull_request" in detail
+
+    seen = {}
+
+    class FakeClaude:
+        async def structured(self, model, system, user, name, schema, max_tokens=2000):
+            seen["user"] = user
+            j.observe.model(model, name, 1000, 100, 5)
+            return {c: {"pass": c != "style", "reason": "r"} for c in j.CRITERIA}
+    monkeypatch.setattr(j, "Claude", FakeClaude)
+    run = {"status": "ok", "trace": [{"kind": "guard", "verdict": "ok", "reason": ""},
+                                     {"kind": "tool", "name": "create_ticket", "input": "{}", "ok": True,
+                                      "output": '{"url": "http://tracker/issues/7"}'}]}
+    v = j.judge(["@person: hi"], "yes", run, ["✅ Opened [#7](http://tracker/issues/7)."])
+    assert v["pass"] is False and v["criteria"]["style"]["pass"] is False and v["cost"] > 0
+    assert "create_ticket" in seen["user"] and "issues/7" in seen["user"] and "@person: hi" in seen["user"]

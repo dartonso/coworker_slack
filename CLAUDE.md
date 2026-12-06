@@ -30,7 +30,7 @@ tools/        registry.py: finds tool folders (ORDER sets the tool order the mod
 handlers/     web/app.py: Mission Control (FastAPI; /features, /reports, /runs, /approve/<id>, /sso, Reset) + templates/, static/
               chat/listener.py: Mattermost WebSocket listener → Agent.handle
 core/         config.py · store.py (SQLite) · http.py (cached GET, SourceUnavailable) · llm.py (Claude) · observe.py (runs)
-evals/        tests/ (pytest: fakes.py patches every tools/*/client.py) · orchestrator_eval.py · user_journeys.py · smoke.py
+evals/        tests/ (pytest: fakes.py patches every tools/*/client.py) · orchestrator_eval.py · user_journeys.py + judge.py · smoke.py
 scripts/      up, setup, provision, seed_demo, run, reset, cost
 ```
 
@@ -47,6 +47,6 @@ Procedures (Claude Code skills in `.claude/skills/`): **add-tool** (new tool fol
 ## How it runs
 - Local stack in Docker (`./scripts/up.sh`; compose file and credentials from `.env`). Provision the bot and tokens with `scripts/provision.py`.
 - App: `./scripts/run.sh` (uvicorn `handlers.web.app:app`, one worker, logs to `logs/run.log`). Restart: `lsof -ti :8000 | xargs kill; sleep 1; ./scripts/run.sh`.
-- Tests: `.venv/bin/python -m pytest -q` (28 tests; fake sources + scripted orchestrator, real MCP over stdio).
+- Tests: `.venv/bin/python -m pytest -q` (29 tests; fake sources + scripted orchestrator, real MCP over stdio).
 - Orchestrator eval: `.venv/bin/python evals/orchestrator_eval.py` (real Sonnet, fake sources, a few cents).
-- Live user journeys: `.venv/bin/python evals/user_journeys.py` (scenarios in `private/journeys.py`; real models + stack, ≈ $0.60; report in `logs/journeys/`; run after Reset with the app running). Cost: `scripts/cost.py`, `docs/COST.md`.
+- Live user journeys: `.venv/bin/python evals/user_journeys.py` (steps are `(message, expected_tools)` in `private/journeys.py`; replies graded by an LLM judge, `evals/judge.py` + `evals/prompts/judge.md`; real models + stack, ≈ $0.60; report in `logs/journeys/`; run after Reset with the app running). Cost: `scripts/cost.py`, `docs/COST.md`.

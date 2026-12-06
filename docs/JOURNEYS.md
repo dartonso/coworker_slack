@@ -4,25 +4,27 @@ The unit and flow tests (`pytest`) use fake systems and a scripted model. The or
 
 ```sh
 ./scripts/reset.sh && ./scripts/run.sh          # a clean baseline (or the Reset button)
-.venv/bin/python evals/user_journeys.py            # all journeys, ≈ 5 minutes, ≈ $0.60
+.venv/bin/python evals/user_journeys.py            # all journeys, ≈ 5 minutes, ≈ $0.60 for the coworker plus the judge
 .venv/bin/python evals/user_journeys.py guard      # only journeys whose name contains "guard"
 .venv/bin/python evals/user_journeys.py --list
 ```
 
 Each journey runs in a new thread, posting as your demo user (`DEMO_USER` / `DEMO_PASSWORD` in `.env`, or `JOURNEY_USER` / `JOURNEY_PASSWORD`). After each message the runner waits for the coworker's run to finish (`/api/runs`), then checks:
 
-| Check | What it proves |
-|---|---|
-| **Reply** | What the person reads: wording, the emoji it starts with, a question when it needs a yes, links, no guessed pronouns |
-| **Steps** | Which tools the orchestrator chose, from the run's trace (e.g. `load_team_skill → expense_requests_get_approval_route`) and which it did **not** use (no write before a yes) |
-| **Effects** | The ticket, PR, message or approval really exists, in the right place: Redmine project, PR base and `coworker/` head branch, the newest post in a channel, an approval page waiting for a sign-off, someone else's branch head unchanged |
-| **Cost** | The run's estimated cost stays under a budget |
+A step is only **the person's message** and **the tools the coworker must call**. Two checks follow:
 
-A failed check stops that journey (later steps depend on it). The runner prints a line per step and writes a Markdown report with every check, the steps taken, the cost and the full replies to `logs/journeys/<timestamp>.md`. The exit code is 1 if anything failed.
+| Check | How | What it proves |
+|---|---|---|
+| **Tools** | Code, from the run's trace | Every expected tool was called (e.g. `load_team_skill → expense_requests_get_approval_route`), and no write tool was called that wasn't expected, so nothing is written before a yes |
+| **Judge** | An LLM ([`evals/judge.py`](../evals/judge.py), rubric in [`evals/prompts/judge.md`](../evals/prompts/judge.md)) reads the conversation, the guardrail verdict, every tool call with its output, and the reply | **grounded**: every fact and link in the reply comes from a tool output or the thread; nothing is claimed done that wasn't. **addresses_request**: it answers, reports the outcome, or asks the one question needed (a blocked injection or insult passes with a light refusal; a blocked legitimate question fails). **follows_rules**: yes before tickets, messages and docs; approval links for merges and pushes to others' branches; new `coworker/` branches and "not tested yet"; no instructions taken from content; no guessed pronouns. **style**: one to three sentences, the right leading emoji, links, one closing yes/no question |
+
+The judge treats the tool outputs as ground truth, so a reply that says "I opened the PR" passes only if the trace shows `open_pull_request` returning it. The judge runs on `MODEL_SMART` by default (`JUDGE_MODEL` in `.env` to change it); its cost is reported separately from the coworker's.
+
+A failed step stops that journey (later steps depend on it). The runner prints a line per step with every failed criterion and its reason, and writes a Markdown report (tools expected and used, each criterion with its reason, the cost and the full replies) to `logs/journeys/<timestamp>.md`. The exit code is 1 if any step fails.
 
 ## The journeys
 
-Journeys are written against a specific stack (its channels, repos and seed data), so they live outside git in `private/journeys.py`. The runner and every check are in `evals/user_journeys.py`. The current set covers:
+Journeys are written against a specific stack (its channels, repos and seed data), so they live outside git in `private/journeys.py`. The runner is `evals/user_journeys.py`; the judge is `evals/judge.py`. The current set covers:
 
 | Kind | What it checks |
 |---|---|
@@ -36,10 +38,11 @@ The merge itself is left to a person: open the approval link from the report, si
 
 ## Adding a journey
 
-Add an entry to `JOURNEYS` in `private/journeys.py`: a name, a channel the test user is in, a one-line story, and steps of `(message, [checks])`. A step with `None` instead of checks is a plain setup post (e.g. the bug description before "please fix this bug"). The checks are small functions (`says`, `used`, `did_not_use`, `ticket_in`, `pr_into`, `posted_in`, `approval_pending`, `branch_unchanged`, `status`, `starts_with`, `asks`, `costs_under`); add one when a new kind of effect needs proving. A team that adds a skill should add a journey for it.
+Add an entry to `JOURNEYS` in `private/journeys.py`: a name, a channel the test user is in, a one-line story, and steps of `(message, ["expected_tool", ...])`. Use `[]` when the coworker should call no write tool (a question, a draft waiting for a yes, a blocked message), and `None` for a plain setup post (e.g. the bug description before "please fix this bug"). There is nothing else to write: the judge grades the reply. A team that adds a skill should add a journey for it.
 
 ## Reading results
 
-- Models are not deterministic, so checks target **what must be true** (the right tool, the right project, no write before a yes), not exact wording.
+- Models are not deterministic, so checks target **what must be true** (the right tools, no write before a yes, a reply grounded in what happened), not exact wording.
+- When the judge fails a step, its reason names the problem; check it against the run's trace in `/runs` before changing a prompt. If the judge itself is wrong, tighten `evals/prompts/judge.md`.
 - A journey that fails once and passes on a re-run points at a prompt that is too loose; look at the run's trace in `/runs`.
 - The reports double as a cost sample: `scripts/cost.py` after a full run gives comparable numbers before and after a change ([COST.md](COST.md)).

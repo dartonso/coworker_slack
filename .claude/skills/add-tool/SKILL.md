@@ -27,7 +27,7 @@ Team skills only read or compute. Anything that writes (tickets, messages, PRs) 
 6. **Order**: add the folder to `ORDER` in `tools/registry.py` if it should sit before others in the tool list the model sees (optional).
 7. **Orchestrator prompt**: add one bullet to `main_agent/prompts/orchestrator.md` under "What people typically ask" saying when to use the new tools.
 8. **Fakes**: add fake versions of the new client functions to `evals/tests/fakes.py` (same function names; `install()` patches them into every client module), and add the client module to `CLIENTS`.
-9. **Tests**: a flow test in `evals/tests/test_flow.py` (scripted orchestrator → real MCP → fakes), a case in `evals/orchestrator_eval.py` (`must` / `never` tool sets), and a journey in `evals/user_journeys.py` if it changes what a person sees.
+9. **Tests**: a flow test in `evals/tests/test_flow.py` (scripted orchestrator → real MCP → fakes), a case in `evals/orchestrator_eval.py` (`must` / `never` tool sets), and a journey in `private/journeys.py` (`(message, expected_tools)` steps; the judge grades replies) if it changes what a person sees.
 10. **Docs**: the MCP tools table and "Someone says" table in `docs/ARCHITECTURE.md`, the README layout, and a DECISIONS entry if there was a real trade-off.
 
 ## Naming
