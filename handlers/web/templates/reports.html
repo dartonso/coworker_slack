@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Reports · Mission Control{% endblock %}
+{% block back %}<a class="back" href="/">Features</a>{% endblock %}
+{% block content %}
+<header class="hero">
+  <h1>Reports</h1>
+  <p class="lede">Analyses the coworker ran when someone asked a data question in chat.</p>
+</header>
+{% if reports %}
+<ul class="group">
+  {% for r in reports %}
+  <li><a class="row row-link" href="/reports/{{ r.id }}"><span class="row-main">
+    <span class="row-title">{{ r.title }}</span>
+    <span class="row-sub">{% if r.requested_by %}@{{ r.requested_by }}<span class="sep">{% endif %}{{ r.created_at | when }}{% if r.requested_by %}</span>{% endif %}</span>
+  </span><span class="chev" aria-hidden="true"></span></a></li>
+  {% endfor %}
+</ul>
+{% else %}
+<div class="empty"><p class="empty-title">No reports yet</p>
+  <p>Ask in Mattermost, for example<br><code>@coworker which customers raised the most escalations?</code></p></div>
+{% endif %}
+{% endblock %}

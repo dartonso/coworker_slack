@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="hero">
+  <h1>Features</h1>
+  <p class="lede">What the company has agreed each feature should do, and the work that delivers it, grouped by area.
+    Anyone can add to a card by mentioning <strong>@coworker</strong> in Mattermost.</p>
+</header>
+
+{% if areas %}
+{% for area, cards in areas.items() %}
+<h2 class="group-title">{{ area }}</h2>
+<ul class="group">
+  {% for c in cards %}
+  <li>
+    <a class="row row-link" href="/features/{{ c.feature.id }}">
+      <span class="row-main">
+        <span class="row-title">{{ c.feature.name }}</span>
+        {% set n_pr = c.n_prs %}
+        <span class="row-sub">{{ c.active | length }} requirement{{ '' if c.active | length == 1 else 's' }},
+          {{ c.tickets | length }} ticket{{ '' if c.tickets | length == 1 else 's' }},
+          {{ n_pr }} PR{{ '' if n_pr == 1 else 's' }},
+          {{ c.threads | length }} thread{{ '' if c.threads | length == 1 else 's' }}</span>
+      </span>
+      {% if c.needs_recheck %}<span class="pill warn">Needs recheck</span>{% endif %}
+      <span class="version">v{{ c.feature.version }}</span>
+      <span class="chev" aria-hidden="true"></span>
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% endfor %}
+{% else %}
+<div class="empty">
+  <p class="empty-title">No features yet</p>
+  <p>In any Mattermost channel, post<br><code>@coworker track feature &lt;name&gt; for &lt;repo&gt; PR &lt;n&gt;</code></p>
+</div>
+{% endif %}
+{% endblock %}

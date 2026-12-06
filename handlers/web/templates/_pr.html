@@ -1,0 +1,14 @@
+<a class="row nested" href="{{ p.url }}" target="_blank" rel="noopener">
+  <span class="row-main">
+    <span class="row-title">{{ p.title }}</span>
+    <span class="row-sub">{{ p.key }}
+      {% if p.live.unavailable %}<span class="pill quiet">Gitea unavailable</span>{% else %}
+      <span class="sep">{{ p.live.state | capitalize }}</span>
+      <span class="sep">{% if p.live.approvals %}Approved by {{ p.live.approvals | join(', ') }}{% else %}No approval in Gitea{% endif %}</span>
+      {% endif %}
+    </span>
+  </span>
+  {% if p.state == 'recheck' %}<span class="pill warn">Needs recheck</span>
+  {% elif p.review %}<span class="verdict {{ p.review.verdict }}">{{ p.review.verdict | verdict }}</span>
+  {% else %}<span class="pill quiet">Not reviewed</span>{% endif %}
+</a>

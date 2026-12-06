@@ -1,0 +1,4 @@
+# Team skills: the owning team approves its playbook; the platform team also approves any tools.
+/tools/expense_requests/           @finance-expenses @team-platform
+/tools/*/tools.py                  @team-platform
+/tools/*/client.py                 @team-platform

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Mission Control{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <nav class="bar">
+    <div class="bar-inner">
+      {% block back %}<span class="brand">Mission Control</span>{% endblock %}
+      <span class="bar-right"><a class="navlink" href="/reports">Reports</a>
+      <a class="navlink" href="/runs">Runs</a>
+      <button class="navlink linkbtn" id="reset" type="button">Reset</button>
+      <span class="presence {{ 'on' if status.listener.startswith('@') else 'off' }}"
+            title="Model: {{ status.model }}">
+        {% if status.listener.startswith('@') %}{{ status.listener }} is listening{% else %}Coworker offline{% endif %}
+      </span></span>
+    </div>
+  </nav>
+  <main class="page">
+    {% block content %}{% endblock %}
+  </main>
+  <div class="overlay" id="overlay" hidden>
+    <div class="sheet">
+      <h2 id="ov-title">Reset to baseline?</h2>
+      <p id="ov-step">Chat, Gitea, Redmine and the docs go back to the original data, and Mission Control is cleared and rebuilt. This takes a few minutes.</p>
+      <div class="sheet-actions" id="ov-ask">
+        <button class="btn" id="ov-cancel" type="button">Cancel</button>
+        <button class="btn danger" id="ov-go" type="button">Reset</button>
+      </div>
+      <button class="btn" id="ov-close" type="button" hidden>Close</button>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const btn = document.getElementById('reset'), ov = document.getElementById('overlay');
+      const title = document.getElementById('ov-title'), step = document.getElementById('ov-step');
+      const close = document.getElementById('ov-close');
+      close.onclick = () => { ov.hidden = true; btn.disabled = false; };
+      function watch() {
+        let sawDown = false;
+        const t = setInterval(async () => {
+          try {
+            const s = await (await fetch('/api/reset', {cache: 'no-store'})).json();
+            if (s.error) { clearInterval(t); title.textContent = 'Reset failed'; step.textContent = s.error; close.hidden = false; return; }
+            if (s.running) { step.textContent = s.step; return; }
+            if (sawDown) { clearInterval(t); location.href = '/'; }
+          } catch (e) { sawDown = true; step.textContent = 'Restarting Mission Control'; }
+        }, 2000);
+      }
+      const ask = document.getElementById('ov-ask');
+      btn.addEventListener('click', () => {
+        ov.hidden = false; ask.hidden = false; close.hidden = true;
+        title.textContent = 'Reset to baseline?';
+        step.textContent = 'Chat, Gitea, Redmine and the docs go back to the original data, and Mission Control is cleared and rebuilt. This takes a few minutes.';
+      });
+      document.getElementById('ov-cancel').onclick = () => { ov.hidden = true; };
+      document.getElementById('ov-go').onclick = async () => {
+        ask.hidden = true; btn.disabled = true; title.textContent = 'Resetting'; step.textContent = 'Starting';
+        try {
+          const r = await fetch('/reset', {method: 'POST'});
+          if (!r.ok) {
+            title.textContent = 'Reset failed';
+            step.textContent = r.status === 404 ? 'The server is running old code. Restart run.sh and try again.'
+                                                : ((await r.json()).error || 'HTTP ' + r.status);
+            close.hidden = false; return;
+          }
+        } catch (e) { title.textContent = 'Reset failed'; step.textContent = String(e); close.hidden = false; return; }
+        watch();
+      };
+    })();
+  </script>
+  <script>
+    // Refresh when the coworker changes something. Reading the page never calls the model.
+    (function () {
+      let stamp = {{ stamp | tojson }};
+      setInterval(async () => {
+        try {
+          const r = await fetch('/api/stamp', {cache: 'no-store'});
+          const s = (await r.json()).stamp;
+          if (s !== stamp) { sessionStorage.setItem('mc-y', String(scrollY)); location.reload(); }
+        } catch (e) {}
+      }, 4000);
+      const y = sessionStorage.getItem('mc-y');
+      if (y) { scrollTo(0, +y); sessionStorage.removeItem('mc-y'); document.body.classList.add('updated'); }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · Company SSO (simulated)</title>
+  <style>
+    :root { color-scheme: light dark; --ink: #14213d; --brand: #3a5a40; --paper: #eef1ea; --card: #fff; --line: #d6dccf; --mute: #5c6657; }
+    @media (prefers-color-scheme: dark) { :root { --ink: #e9efe4; --brand: #8fb996; --paper: #121612; --card: #1c211c; --line: #333c33; --mute: #9aa597; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--paper); color: var(--ink);
+           font: 16px/1.5 ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif; }
+    .demo { position: fixed; top: 0; left: 0; right: 0; padding: 8px; text-align: center; font-size: 13px;
+            background: #f4d35e; color: #3d3000; }
+    main { width: min(380px, 92vw); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 32px 28px; }
+    .mark { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; margin-bottom: 24px; }
+    .mark span { width: 28px; height: 28px; border-radius: 6px; background: var(--brand); display: inline-block; }
+    h1 { font-size: 20px; margin: 0 0 4px; }
+    p { margin: 0 0 20px; color: var(--mute); font-size: 14px; }
+    label { display: block; font-size: 13px; font-weight: 600; margin: 14px 0 6px; }
+    input { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; }
+    input:focus { outline: 2px solid var(--brand); outline-offset: 1px; }
+    button { width: 100%; margin-top: 22px; font: inherit; font-weight: 600; padding: 11px; border: 0; border-radius: 6px; background: var(--brand); color: #fff; cursor: pointer; }
+    .err { color: #b3261e; font-size: 14px; margin: 12px 0 0; }
+  </style>
+</head>
+<body>
+  <div class="demo">Simulated sign-in for the demo. Don't use a real password: any password is accepted, and nothing is checked or stored.</div>
+  <main>
+    <div class="mark"><span aria-hidden="true"></span>Company SSO</div>
+    <h1>Confirm it's you</h1>
+    <p>Mission Control needs you to sign in again before approving a critical action.</p>
+    <form method="post" action="/sso">
+      <input type="hidden" name="next" value="{{ next }}">
+      <label for="u">Username</label>
+      <input id="u" name="username" value="{{ username }}" autocomplete="off" placeholder="sam.lee" required autofocus>
+      <label for="p">Password</label>
+      <input id="p" name="password" type="password" autocomplete="off" required>
+      {% if error %}<p class="err">{{ error }}</p>{% endif %}
+      <button type="submit">Sign in</button>
+    </form>
+  </main>
+</body>
+</html>

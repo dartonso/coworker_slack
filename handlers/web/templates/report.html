@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}{{ r.title }} · Mission Control{% endblock %}
+{% block back %}<a class="back" href="/reports">Reports</a>{% endblock %}
+{% block content %}
+<header class="hero">
+  <h1>{{ r.title }}</h1>
+  {% if p.question %}<p class="lede">“{{ p.question }}”</p>{% endif %}
+</header>
+
+<div class="stats">
+  <div><span class="stat-n">{{ '{:,}'.format(p.total) }}</span><span class="stat-l">{{ {'tickets': 'tickets', 'prs': 'pull requests', 'chat': 'messages'}[p.dataset] }} matched</span></div>
+  <div><span class="stat-n">{{ p.groups | length }}{% if p.other %}+{% endif %}</span><span class="stat-l">{{ p.group_by }} values</span></div>
+  <div><span class="stat-n">{{ '{:,}'.format(p.of) }}</span><span class="stat-l">records searched</span></div>
+</div>
+
+<h2 class="group-title">By {{ p.group_by }}</h2>
+<ul class="group bars">
+  {% for g in p.groups %}
+  <li>
+    <details>
+      <summary class="row">
+        <span class="bar-label">{{ g.key }}</span>
+        <span class="bar-track"><span class="bar-fill" style="width: {{ (100 * g.count / top) | round(1) }}%"></span></span>
+        <span class="bar-n">{{ g.count }}</span>
+      </summary>
+      <ul class="plain examples">
+        {% for e in g.examples %}<li><a href="{{ e.url }}" target="_blank" rel="noopener">{{ e.title }}</a></li>{% endfor %}
+      </ul>
+    </details>
+  </li>
+  {% endfor %}
+  {% if p.other %}<li><div class="row"><span class="bar-label muted">Everything else</span><span class="bar-track"></span><span class="bar-n muted">{{ p.other }}</span></div></li>{% endif %}
+</ul>
+
+<p class="small muted footnote">
+  Source: {{ {'tickets': 'all Redmine issues', 'prs': 'all Gitea pull requests', 'chat': 'Mattermost search'}[p.dataset] }}{% if p.contains %}, containing “{{ p.contains }}”{% endif %}{% if p.filter %}, where {{ p.filter }}{% endif %}.
+  Counted by code, not by the model. Generated {{ r.created_at | when }}{% if r.requested_by %} for @{{ r.requested_by }}{% endif %}{% if r.thread_url %} · <a href="{{ r.thread_url }}">thread</a>{% endif %}.
+  {% if p.stale %}Some data came from cache because a system was unreachable.{% endif %}
+  “topic” merges the same subject across customers and services; click a row to see examples.
+</p>
+{% endblock %}

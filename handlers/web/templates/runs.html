@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Runs · Mission Control{% endblock %}
+{% block back %}<a class="back" href="/">Features</a>{% endblock %}
+{% block content %}
+<header class="hero">
+  <h1>Runs</h1>
+  <p class="lede">Every time the coworker handled a message: what it was asked, each step it took (tool inputs and outputs, model calls) and what it answered.</p>
+</header>
+{% if runs %}
+<ul class="group">
+  {% for r in runs %}
+  <li>
+    <details {% if r.status == 'error' %}open{% endif %}>
+      <summary class="row">
+        <span class="row-main">
+          <span class="row-title">“{{ r.text | truncate(80) }}”{% if r.feature_id %} <span class="muted">· {{ names.get(r.feature_id, r.feature_id) }}</span>{% endif %}</span>
+          <span class="row-sub">@{{ r.user }}<span class="sep">{{ r.created_at | when }}</span><span class="sep">{{ '%.1f' | format((r.duration_ms or 0) / 1000) }} s</span>{% if r.tokens %}<span class="sep">{{ '{:,}'.format(r.tokens) }} tokens</span><span class="sep">≈ ${{ '%.3f' | format(r.cost) }}</span>{% endif %}</span>
+        </span>
+        <span class="verdict {{ 'supported' if r.status == 'ok' else ('conflicts' if r.status in ('error', 'blocked') else 'insufficient_evidence') }}">{{ {'ok': 'Done', 'error': 'Failed', 'needs_input': 'Asked a question', 'blocked': 'Blocked'}.get(r.status, r.status) }}</span>
+      </summary>
+      <div class="review-body">
+        <p class="muted">“{{ r.text }}”</p>
+        <p class="small"><button class="linkbtn copy-run" type="button" data-target="run-text-{{ r.id }}">Copy trace</button></p>
+        <template id="run-text-{{ r.id }}">{{ r.copy_text }}</template>
+        {% if r.error %}<p class="notice">{{ r.error }}</p>{% endif %}
+        {% if r.trace %}
+        <ol class="trace">
+          {% for e in r.trace %}
+          {% if e.kind == 'guard' %}
+          <li class="ev sub">
+            <span class="ev-head"><span class="ev-kind {{ 'mcp' if e.verdict == 'ok' else 'fail' }}">Guard</span> {{ 'passed' if e.verdict == 'ok' else 'blocked: ' ~ e.verdict }} <span class="muted">{{ e.reason }}</span></span>
+          </li>
+          {% elif e.kind == 'context' %}
+          <li class="ev">
+            <span class="ev-head"><span class="ev-kind">Context</span> what the orchestrator was given <span class="ev-at">{{ e.at_ms }} ms</span></span>
+            <details><summary class="small muted">Show prompt</summary><pre class="code reply">{{ e.text }}</pre></details>
+          </li>
+          {% elif e.kind == 'model' and e.step == 'orchestrator' %}
+          <li class="ev">
+            <span class="ev-head"><span class="ev-kind model">Think</span> <code>{{ e.model }}</code>
+              <span class="muted">{{ '{:,}'.format(e.tokens_in) }} in, {{ '{:,}'.format(e.tokens_out) }} out, {{ e.ms }} ms</span> <span class="ev-at">{{ e.at_ms }} ms</span></span>
+            {% if e.text and e.calls %}<p class="ev-text">{{ e.text }}</p>{% endif %}
+            {% if e.calls %}<p class="small">Chose: {% for c in e.calls %}<code>{{ c }}</code>{{ ', ' if not loop.last }}{% endfor %}</p>
+            {% elif e.calls is defined %}<p class="small">Chose: answer</p>{% endif %}
+          </li>
+          {% elif e.kind == 'model' %}
+          <li class="ev sub">
+            <span class="ev-head"><span class="ev-kind model">Worker</span> <code>{{ e.model }}</code> {{ e.step }}
+              <span class="muted">{{ '{:,}'.format(e.tokens_in) }} in, {{ '{:,}'.format(e.tokens_out) }} out, {{ e.ms }} ms</span></span>
+          </li>
+          {% elif e.kind == 'tool' %}
+          <li class="ev">
+            <span class="ev-head"><span class="ev-kind {{ 'tool' if e.ok is not false else 'fail' }}">Tool</span> <code>{{ e.name }}</code>
+              <span class="muted">{% if e.ms is defined %}{{ e.ms }} ms{% else %}did not finish{% endif %}{% if e.ok is false %}, failed{% endif %}</span> <span class="ev-at">{{ e.at_ms }} ms</span></span>
+            <p class="small muted">Input</p><pre class="code reply">{{ e.input }}</pre>
+            {% if e.output is defined %}<details {% if e.ok is false %}open{% endif %}><summary class="small muted">{{ 'Error' if e.ok is false else 'Output' }}</summary><pre class="code reply">{{ e.output }}</pre></details>{% endif %}
+          </li>
+          {% elif e.kind == 'mcp' %}
+          <li class="ev sub">
+            <span class="ev-head"><span class="ev-kind mcp">MCP</span> <code>{{ e.name }}</code> <span class="muted">{{ e.ms }} ms{% if not e.ok %}, failed{% endif %}</span></span>
+          </li>
+          {% elif e.kind == 'answer' %}
+          <li class="ev">
+            <span class="ev-head"><span class="ev-kind answer">Answer</span> final reply <span class="ev-at">{{ e.at_ms }} ms</span></span>
+            <pre class="code reply">{{ e.text }}</pre>
+          </li>
+          {% endif %}
+          {% endfor %}
+        </ol>
+        {% if r.replies %}<details><summary class="small muted">Posted in the thread ({{ r.replies | length }})</summary>
+        {% for t in r.replies %}<pre class="code reply">{{ t }}</pre>{% endfor %}</details>{% endif %}
+        {% else %}
+        {% if r.tools %}<p class="small muted">Steps: {{ r.tools | map(attribute='name') | join(' → ') }}</p>{% endif %}
+        {% if r.replies %}<p class="small muted">Replied</p>
+        {% for t in r.replies %}<pre class="code reply">{{ t }}</pre>{% endfor %}{% endif %}
+        {% if r.tools %}<p class="small muted">Tools</p>
+        <ul class="plain">{% for t in r.tools %}<li><code>{{ t.name }}</code> <span class="muted">{{ t.ms }} ms{% if not t.ok %}, failed{% endif %}</span></li>{% endfor %}</ul>{% endif %}
+        {% if r.models %}<p class="small muted">Model calls</p>
+        <ul class="plain">{% for m in r.models %}<li><code>{{ m.model }}</code> {{ m.step }} <span class="muted">{{ '{:,}'.format(m['in']) }} in, {{ '{:,}'.format(m.out) }} out, {{ m.ms }} ms</span></li>{% endfor %}</ul>{% endif %}
+        {% endif %}
+      </div>
+    </details>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<div class="empty"><p class="empty-title">No runs yet</p><p>Mention <code>@coworker</code> in Mattermost and it shows up here.</p></div>
+{% endif %}
+<script>
+  document.addEventListener("click", async (ev) => {
+    const b = ev.target.closest(".copy-run");
+    if (!b) return;
+    const text = document.getElementById(b.dataset.target).content.textContent;
+    const ta = Object.assign(document.createElement("textarea"), { value: text });
+    document.body.append(ta); ta.select();
+    let ok = document.execCommand("copy");
+    ta.remove();
+    if (!ok) ok = await navigator.clipboard.writeText(text).then(() => true, () => false);
+    b.textContent = ok ? "Copied" : "Copy failed";
+    setTimeout(() => { b.textContent = "Copy trace"; }, 1500);
+  });
+</script>
+{% endblock %}

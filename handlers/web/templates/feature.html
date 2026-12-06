@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}{{ feature.name }} · Mission Control{% endblock %}
+{% block back %}<a class="back" href="/">Features</a>{% endblock %}
+{% block content %}
+{% macro verdict_badge(v) -%}
+<span class="verdict {{ v }}">{{ v | verdict }}</span>
+{%- endmacro %}
+
+<header class="hero">
+  <h1>{{ feature.name }}</h1>
+  {% if feature.summary %}<p class="lede">{{ feature.summary }}</p>{% endif %}
+</header>
+
+<section class="definition" aria-labelledby="def-h">
+  <div class="def-head">
+    <h2 id="def-h">Current definition</h2>
+    <span class="def-version" title="Definition version">v{{ feature.version }}</span>
+  </div>
+  {% if active %}
+  <ol class="reqs">
+    {% for c in active %}
+    <li>
+      <p class="req-text">{{ c.text }}</p>
+      <p class="req-meta">
+        Added in v{{ c.version }}
+        {% if c.is_fixture %}<span class="pill quiet">Demo setup</span>{% elif c.author %}by @{{ c.author }}{% endif %}
+        {% if c.source_url %}<a href="{{ c.source_url }}" target="_blank" rel="noopener">{{ 'Discussion' if '/pl/' in c.source_url else 'Source' }}</a>{% endif %}
+      </p>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="muted">No requirements yet. In a discussion thread, say <code>@coworker record this decision</code>.</p>
+  {% endif %}
+  {% if needs_recheck %}
+  <p class="notice">{{ needs_recheck }} review{{ '' if needs_recheck == 1 else 's' }} checked an older definition or commit. Ask <code>@coworker review</code> to recheck.</p>
+  {% endif %}
+</section>
+
+<h2 class="group-title">Work</h2>
+{% if tickets or loose_prs %}
+<ul class="group">
+  {% for t in tickets %}
+  <li>
+    <a class="row" href="{{ t.url }}" target="_blank" rel="noopener">
+      <span class="row-main">
+        <span class="row-title">{{ t.live.subject or t.title }}</span>
+        <span class="row-sub">Redmine #{{ t.id }}
+          {% if t.live.unavailable %}<span class="pill quiet">Redmine unavailable</span>{% else %}
+          <span class="sep">{{ t.live.tracker }}</span><span class="sep">{{ t.live.status }}</span>
+          <span class="sep">{{ t.live.assignee or 'Unassigned' }}</span>{% endif %}
+          {% if t.live.stale %}<span class="pill quiet">Last known</span>{% endif %}
+        </span>
+      </span>
+    </a>
+    {% for p in t.prs %}{% include "_pr.html" %}{% endfor %}
+  </li>
+  {% endfor %}
+  {% for p in loose_prs %}<li>{% include "_pr.html" %}</li>{% endfor %}
+</ul>
+{% else %}
+<p class="muted inset">No tickets or pull requests linked yet.</p>
+{% endif %}
+
+{% if reviews %}
+<h2 class="group-title">Reviews</h2>
+<ul class="group">
+  {% for r in reviews %}
+  <li class="review{% if r.definition_version < feature.version %} old{% endif %}">
+    <details {% if loop.first %}open{% endif %}>
+      <summary class="row">
+        <span class="row-main">
+          <span class="row-title">{{ r.repo }}#{{ r.pr_number }} against v{{ r.definition_version }}</span>
+          <span class="row-sub">{{ r.created_at | when }}<span class="sep">commit {{ r.commit_sha[:7] }}</span>
+            {% if r.requested_by %}<span class="sep">asked by @{{ r.requested_by }}</span>{% endif %}</span>
+        </span>
+        {{ verdict_badge(r.verdict) }}
+      </summary>
+      <div class="review-body">
+        <p>{{ r.summary }}</p>
+        {% for f in r.findings %}
+        <div class="finding">
+          <div class="finding-head">{{ verdict_badge(f.verdict) }}<span class="finding-req">{{ f.criterion }}</span></div>
+          <p>{{ f.explanation }}</p>
+          {% for e in f.evidence %}
+          <figure class="evidence"><figcaption>{{ e.path }}</figcaption><pre>{{ e.hunk }}</pre></figure>
+          {% endfor %}
+        </div>
+        {% endfor %}
+        {% if r.notes %}<p class="muted">{{ r.notes }}</p>{% endif %}
+        <p class="muted small">A requirements review of the diff. Not a test run or a Gitea approval.
+          {% if r.thread_url %}<a href="{{ r.thread_url }}" target="_blank" rel="noopener">Open thread</a>{% endif %}</p>
+      </div>
+    </details>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+
+<h2 class="group-title">Knowledge</h2>
+<ul class="group">
+  {% for d in docs %}
+  <li><a class="row" href="{{ d.url }}" target="_blank" rel="noopener">
+    <span class="row-main"><span class="row-title">{{ d.title }}</span>
+      <span class="row-sub">BookStack<span class="sep">{{ 'Requirement' if d.role == 'requirement' else 'Background only' }}</span></span></span>
+  </a></li>
+  {% endfor %}
+  {% for t in threads %}
+  <li><a class="row" href="{{ t.url }}" target="_blank" rel="noopener">
+    <span class="row-main"><span class="row-title">{{ t.title or 'Mattermost thread' }}</span>
+      <span class="row-sub">Mattermost discussion</span></span>
+  </a></li>
+  {% endfor %}
+  {% for r in repos %}
+  <li><a class="row" href="{{ r.url }}" target="_blank" rel="noopener">
+    <span class="row-main"><span class="row-title">{{ r.title }}</span><span class="row-sub">Gitea repository</span></span>
+  </a></li>
+  {% endfor %}
+  {% if superseded %}
+  <li><details><summary class="row"><span class="row-main"><span class="row-title">Earlier requirements</span>
+    <span class="row-sub">{{ superseded | length }} replaced</span></span></summary>
+    <ul class="plain">{% for c in superseded %}<li><s>{{ c.text }}</s> <span class="muted">v{{ c.version }}</span></li>{% endfor %}</ul>
+  </details></li>
+  {% endif %}
+</ul>
+
+<h2 class="group-title">Activity</h2>
+<ul class="group activity">
+  {% for a in activity %}
+  <li class="row">
+    <span class="row-main"><span class="row-title">{% if a.url %}<a href="{{ a.url }}" target="_blank" rel="noopener">{{ a.text }}</a>{% else %}{{ a.text }}{% endif %}</span></span>
+    <time class="row-sub">{{ a.created_at | when }}</time>
+  </li>
+  {% endfor %}
+</ul>
+{% endblock %}

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Approve · Mission Control{% endblock %}
+{% block content %}
+<header class="hero">
+  {% if a.state == 'executed' %}<div class="outcome ok" role="status"><span class="outcome-icon">✓</span>Approved by @{{ a.decided_by }}. Done in Gitea, and the thread was told.</div>
+  {% elif a.state == 'failed' %}<div class="outcome bad" role="status"><span class="outcome-icon">!</span>Approved, but Gitea refused it. See the result below.</div>
+  {% elif a.state == 'rejected' %}<div class="outcome bad" role="status"><span class="outcome-icon">✕</span>Declined by @{{ a.decided_by }}. Nothing changed.</div>{% endif %}
+  <h1>{% if a.state == 'pending' and not expired %}Approval needed{% elif a.state == 'executed' %}Approved and done{% elif a.state == 'rejected' %}Declined{% elif a.state == 'failed' %}Approved, but it failed{% elif expired %}This request expired{% else %}{{ a.state | capitalize }}{% endif %}</h1>
+  <p class="lede">@{{ a.requested_by }} asked the coworker to do something that needs a person to sign in and approve it.</p>
+</header>
+
+<ul class="group">
+  <li><div class="row"><span class="row-main"><span class="row-sub">Action</span>
+    <span class="row-title">{{ a.title }}</span></span></div></li>
+  <li><div class="row"><span class="row-main"><span class="row-sub">Pull request</span>
+    <span class="row-title"><a href="{{ a.url }}" target="_blank" rel="noopener">{{ p.repo }}#{{ p.number }}</a> by @{{ p.author }}</span></span></div></li>
+  <li><div class="row"><span class="row-main"><span class="row-sub">What will happen</span>
+    <span class="row-title">{% if a.kind == 'merge_pr' %}<code>{{ p.head_branch }}</code> is merged into <code>{{ p.base_branch }}</code>{% else %}A commit with {{ p.files | length }} file{{ '' if p.files | length == 1 else 's' }} is pushed to <code>{{ p.head_branch }}</code>{% endif %}</span></span></div></li>
+  {% if a.kind == 'merge_pr' and p.mergeable is false %}
+  <li><div class="row"><span class="row-main"><span class="row-title" style="color: var(--red)">Gitea reports merge conflicts; the merge will fail until they are resolved.</span></span></div></li>
+  {% endif %}
+  {% if p.files %}
+  <li><details><summary class="row"><span class="row-main"><span class="row-sub">Files</span>
+    <span class="row-title">{{ p.files | map(attribute='path') | join(', ') }}</span></span></summary>
+    {% for f in p.files %}<div class="review-body"><p class="small muted">{{ f.path }}</p><pre class="code">{{ f.content }}</pre></div>{% endfor %}
+  </details></li>
+  {% endif %}
+  <li><div class="row"><span class="row-main"><span class="row-sub">Requested</span>
+    <span class="row-title">{{ a.created_at | when }}{% if a.decided_by %} · {{ 'approved' if a.state in ('approved', 'executed', 'failed') else 'declined' }} by @{{ a.decided_by }} at {{ a.decided_at | when }}{% endif %}</span></span></div></li>
+  {% if a.result %}<li><div class="row"><span class="row-main"><span class="row-sub">Result</span><span class="row-title">{{ a.result }}</span></span></div></li>{% endif %}
+</ul>
+
+{% if a.state == 'pending' and not expired %}
+  {% if user %}
+  <form method="post" class="decide">
+    <p class="muted">Signed in as <strong>@{{ user }}</strong>. The outcome is posted back to the Mattermost thread.</p>
+    <div class="sheet-actions">
+      <button class="btn" name="decision" value="decline">Decline</button>
+      <button class="btn primary" name="decision" value="approve">Approve</button>
+    </div>
+  </form>
+  <form method="post" action="/sso/logout" class="decide"><input type="hidden" name="next" value="/approve/{{ a.id }}">
+    <button class="linkbtn muted small">Not you? Sign out</button></form>
+  {% else %}
+  <div class="decide">
+    <p class="muted">Sign in with your company account to approve or decline.</p>
+    <a class="btn primary" href="/sso?next=/approve/{{ a.id }}">Sign in with company SSO</a>
+  </div>
+  {% endif %}
+{% endif %}
+{% endblock %}
