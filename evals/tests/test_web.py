@@ -64,6 +64,13 @@ def test_pages_and_approval_flow(monkeypatch):
     assert r.headers["location"].startswith("/sso")                       # must sign in first
     assert "Simulated sign-in" in c.get("/sso?next=/approve/x").text
 
+    own = TestClient(web.app)                                             # the requester can't approve their own
+    own.post("/sso", data={"username": "sam.lee", "password": "x", "next": "/"})
+    r = own.post(f"/approve/{a['id']}", data={"decision": "approve"}, follow_redirects=False)
+    assert r.headers["location"].endswith("?error=own") and store.get_approval(a["id"])["state"] == "pending"
+    assert "someone else has to approve it" in own.get(f"/approve/{a['id']}").text and not tools.calls
+    assert not store.decide_approval(a["id"], "approved", "SAM.LEE")      # enforced in the store too
+
     bad = c.post("/sso", data={"username": "nobody", "password": "x", "next": "/"}, follow_redirects=False)
     assert bad.status_code == 401
     ok = c.post("/sso", data={"username": "@Maria.Chen", "password": "anything", "next": f"/approve/{a['id']}"},

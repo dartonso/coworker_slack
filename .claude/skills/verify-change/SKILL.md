@@ -9,7 +9,7 @@ All checks live in `evals/`. Run the cheapest ones that cover the change, in thi
 
 | Changed | Run | Cost / time |
 |---|---|---|
-| anything in Python | `.venv/bin/python -m pytest -q` (29 tests, fake sources, real MCP over stdio) | free, ~10 s |
+| anything in Python | `.venv/bin/python -m pytest -q` (30 tests, fake sources, real MCP over stdio) | free, ~10 s |
 | a tool's schema or description, `main_agent/prompts/*.md`, `tools/registry.py` ORDER | `.venv/bin/python evals/orchestrator_eval.py` (real Sonnet picks tools; fake sources) | a few cents |
 | `client.py`, provisioning, `.env` | `.venv/bin/python evals/smoke.py` (every system answers with the tokens) | free, needs the stack |
 | what a person sees end to end (replies, writes, approvals) | `.venv/bin/python evals/user_journeys.py [words]` after a Reset, with the app running: expected tools + an LLM judge on each reply | under $1 for all 8 |

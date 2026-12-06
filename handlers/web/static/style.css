@@ -260,3 +260,5 @@ pre.reply { white-space: pre-wrap; margin-bottom: 8px; font-size: 13px; }
   color: #fff; font-size: 14px; }
 .outcome.ok .outcome-icon { background: var(--green); }
 .outcome.bad .outcome-icon { background: var(--red); }
+
+.err { color: #b3261e; font-size: 14px; margin: 8px 0 0; }

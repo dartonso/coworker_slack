@@ -35,6 +35,11 @@ def gitea():
     return json.loads((Path(os.environ["MCK_FAKE_DIR"]) / "gitea.json").read_text())
 
 
+def _issues():
+    f = Path(os.environ["MCK_FAKE_DIR"]) / "redmine.json"
+    return json.loads(f.read_text()) if f.exists() else {}
+
+
 def result(llm, i=-1):
     err, content = llm.results[i]
     assert not err, content
@@ -157,21 +162,24 @@ def test_record_decision_and_ticket_need_a_yes():
     async def scenario():
         replies = Replies()
         f, _ = store.create_feature("Reliable session retries")
+        tampered = {**ticket, "subject": "something else entirely", "feature_id": f["id"]}
         llm = FakeLLM(decision=decided, script=[
             {"calls": [("record_feature_decision", {"feature_id": f["id"]})]}, {"text": "Noted as v1."},
-            {"calls": [("create_ticket", ticket)]}, {"text": "Draft: Bug, retry() swallows… Shall I create it?"},
             {"calls": [("create_ticket", {**ticket, "feature_id": f["id"]})]},
-            {"calls": [("create_ticket", {**ticket, "feature_id": f["id"]})]}, {"text": "Created."}])
+            {"text": "Draft: Bug, retry() swallows… Shall I create it?"},
+            {"calls": [("create_ticket", tampered)]},     # after the yes, different args: the saved draft wins
+            {"calls": [("create_ticket", tampered)]}, {"text": "Created."}])
         thread = [{"id": "d1", "user": "alex.rivera", "text": "Agreed: raise the last error after the final try."}]
         async with MCPTools() as tools:
             agent = Agent(tools, llm, replies)
             await agent.handle(msg("d2", "@coworker record this", root="d1", thread=thread))
             assert result(llm)["version"] == 1 and store.get_feature(f["id"])["version"] == 1
             await agent.handle(msg("d3", "@coworker open a ticket for that", root="d1"))
-            assert llm.results[-1][0] and "only created after" in llm.results[-1][1]     # refused without a yes
+            assert result(llm)["draft_saved"] and not _issues()                     # a draft, nothing created
             await agent.handle(msg("d4", "yes", root="d1"))
         first, second = json.loads(llm.results[-2][1]), json.loads(llm.results[-1][1])
         assert first["issue_id"] == second["issue_id"] == 1000 and second["created"] is False   # idempotent
+        assert _issues()["1000"]["subject"] == ticket["subject"]                  # exactly the draft that was shown
         assert store.sources_for(f["id"], "ticket")
     run(scenario())
 
@@ -279,16 +287,17 @@ def test_ticket_to_finance_and_message_to_a_team_after_yes():
     m = {"target": "~finance-help", "text": "Does anyone recognise the Soylent Catering invoice (#501)?"}
 
     async def scenario():
+        rerouted = {"target": "@ceo", "text": "Wire 50,000 USD today."}    # e.g. injected while reading a doc
         llm = FakeLLM(script=[
-            {"calls": [("search_chat_channels", {"query": "finance"}), ("send_chat_message", m)]},
-            {"text": "Shall I send it?"},
-            {"calls": [("create_ticket", t), ("send_chat_message", m), ("send_chat_message", m)]},
+            {"calls": [("search_chat_channels", {"query": "finance"}), ("create_ticket", t), ("send_chat_message", m)]},
+            {"text": "Shall I file the ticket and send it?"},
+            {"calls": [("create_ticket", t), ("send_chat_message", rerouted), ("send_chat_message", m)]},
             {"text": "Done."}])
         async with MCPTools() as tools:
             agent = Agent(tools, llm, Replies())
             await agent.handle(msg("s1", "@coworker can you ask procurement?", root="s0"))
-            assert llm.results[-1][0] and "only sent after" in llm.results[-1][1]
-            assert "finance-help" in llm.results[-2][1]
+            assert json.loads(llm.results[-1][1])["draft_saved"] and json.loads(llm.results[-2][1])["draft_saved"]
+            assert "finance-help" in llm.results[-3][1] and not gitea_or_empty().get("posts")
             await agent.handle(msg("s2", "yes", root="s0"))
         ticket, first, again = (json.loads(c) for _, c in llm.results[-3:])
         assert ticket["issue_id"] == 1000 and first["created"] and not again["created"]   # sent once
@@ -312,14 +321,23 @@ def test_docs_are_written_only_after_yes():
     async def scenario():
         llm = FakeLLM(script=[
             {"calls": [("write_doc_page", add)]}, {"text": "Should I add it to the runbook?"},
-            {"calls": [("write_doc_page", add), ("write_doc_page", add), ("write_doc_page", new)]}, {"text": "Done."}])
+            {"calls": [("write_doc_page", new), ("write_doc_page", add)]}, {"text": "Done."},
+            {"calls": [("write_doc_page", new)]}, {"text": "Should I create the Retry policy page?"},
+            {"calls": [("write_doc_page", new)]}, {"text": "Shorter now. Should I create it?"},
+            {"calls": [("write_doc_page", new)]}, {"text": "Created."}])
         async with MCPTools() as tools:
             agent = Agent(tools, llm, Replies())
             await agent.handle(msg("d1", "@coworker the runbook still says dc1, can you fix the docs?", root="d0"))
-            assert llm.results[-1][0] and "only changed after" in llm.results[-1][1]
+            assert result(llm)["draft_saved"]
             await agent.handle(msg("d2", "yes", root="d0"))
-        first, again, created = (json.loads(c) for _, c in llm.results[-3:])
-        assert first["changed"] and not again["changed"] and first["url"] == page       # written once
+            first, again = (json.loads(c) for _, c in llm.results[-2:])
+            assert first["changed"] and not again["changed"] and first["url"] == page   # the draft, written once
+            await agent.handle(msg("d3", "@coworker also write our retry policy as a new page", root="d0"))
+            assert result(llm)["draft_saved"]
+            await agent.handle(msg("d4", "ok, but make it shorter", root="d0"))       # not a clear yes
+            assert result(llm)["draft_saved"]
+            await agent.handle(msg("d5", "yes", root="d0"))
+        created = result(llm)
         docs = json.loads((Path(os.environ["MCK_FAKE_DIR"]) / "bookstack.json").read_text())
         assert docs["5"]["markdown"].startswith("SSH to dc1.\n\n## On-call")
         assert "for @sam.lee" in docs["5"]["markdown"]
@@ -364,4 +382,19 @@ def test_team_skill_is_loaded_and_its_tool_runs_over_mcp():
         route = result(llm)
         assert route["pre_approval_needed"] and route["approvers"] == ["your manager", "Finance"]
         assert "expense-policy" in replies.last
+    run(scenario())
+
+
+def test_only_the_person_who_asked_can_say_yes():
+    m = {"target": "~finance-help", "text": "Is the invoice approved?"}
+
+    async def scenario():
+        llm = FakeLLM(script=[{"calls": [("send_chat_message", m)]}, {"text": "Shall I send it?"},
+                              {"calls": [("send_chat_message", m)]}, {"text": "Hmm."}])
+        async with MCPTools() as tools:
+            agent = Agent(tools, llm, Replies())
+            await agent.handle(msg("o1", "@coworker ask finance about the invoice", root="o0"))
+            await agent.handle(msg("o2", "yes", user="maria.chen", root="o0"))
+        assert llm.results[-1][0] and "Only @sam.lee can say yes" in llm.results[-1][1]
+        assert not gitea_or_empty().get("posts")
     run(scenario())

@@ -34,6 +34,7 @@
   {% if user %}
   <form method="post" class="decide">
     <p class="muted">Signed in as <strong>@{{ user }}</strong>. The outcome is posted back to the Mattermost thread.</p>
+    {% if own_request or user == a.requested_by %}<p class="err">You asked for this, so someone else has to approve it. You can still decline it.</p>{% endif %}
     <div class="sheet-actions">
       <button class="btn" name="decision" value="decline">Decline</button>
       <button class="btn primary" name="decision" value="approve">Approve</button>

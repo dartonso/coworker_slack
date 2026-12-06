@@ -88,13 +88,17 @@ flowchart TB
 | "track feature X for repo PR n" | `create_feature` | none | card with repo, PR and thread linked |
 | "record this decision" | `find_feature`, `record_feature_decision` | extracts one testable requirement | new definition version; out-of-date reviews named |
 | "where are we on X?" | `find_feature`, `get_feature` | none | short status with the card link |
-| "open a ticket" → "yes" | `create_ticket` (refused until the latest message is a yes) | none | Redmine issue, idempotent per thread and subject |
-| "add this to the runbook" / "this page is wrong" → "yes" | `read_link` / `list_doc_books`, `write_doc_page` (refused until the latest message is a yes) | none | a section added to a BookStack page, a new page, or a corrected page; idempotent per thread and content; BookStack keeps the old revision |
+| "open a ticket" → "yes" | `create_ticket` (first call saves the draft; after the asker's yes, the saved draft is created) | none | Redmine issue, idempotent per thread and subject |
+| "add this to the runbook" / "this page is wrong" → "yes" | `read_link` / `list_doc_books`, `write_doc_page` (first call saves the draft; after the asker's yes, the saved draft is written) | none | a section added to a BookStack page, a new page, or a corrected page; idempotent per thread and content; BookStack keeps the old revision |
 | a data question ("which customers…", "top issues…") | `create_data_report` | none: code filters, groups and counts | the headline numbers and a link to a report page `/reports/<id>` |
 | "update that PR" | `write_code_change` on the PR's branch, `push_to_pull_request` | writes the files | pushed directly to `coworker/` PRs; anyone else's branch → approval link |
 | "merge it" | `get_pull_request`, `merge_pull_request` | none | an approval link; merged only after someone signs in (simulated SSO) and approves |
 
 Prompts live next to the code that uses them: `main_agent/prompts/` (`orchestrator.md`, `guard.md`), `tools/gitea/prompts/` (`review-pr.md`, `review-code.md`, `verify-finding.md`, `write-change.md`) and `tools/features/prompts/record-decision.md`.
+
+**Writes that reach people are bound to a draft.** `create_ticket`, `send_chat_message` and `write_doc_page` first save the exact draft (per thread and tool) and write nothing. Only a clear yes ("yes", "ok", "sure, go ahead"; not "ok, but…" or "yes?") from the person who asked, in a later message, carries it out, and the saved draft is used whatever the model passes then. A yes from someone else is refused. One pending draft per kind per thread: a new draft of the same kind replaces the old one.
+
+**Approvals need a second person.** The person who asked for a merge or push cannot approve it; this is enforced in `store.decide_approval` and explained on the approval page.
 
 **Checks on model output:**
 - Decision: the cited source post must exist in the thread, the superseded requirement must be active, and the expected version is checked when writing, so two people recording at once cannot both win.

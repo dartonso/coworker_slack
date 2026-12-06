@@ -103,10 +103,12 @@ def test_second_check_drops_a_claim_the_code_does_not_support():
 def test_journey_tool_check_and_judge_verdict(monkeypatch):
     from evals import judge as j
     from evals.user_journeys import check_tools
-    assert check_tools(["create_ticket"], ["list_ticket_projects", "create_ticket"]) == (True, "as expected")
-    ok, detail = check_tools([], ["search_all_sources", "create_ticket"])
+    call = lambda name, out="{}": {"name": name, "output": out}   # noqa: E731
+    assert check_tools(["create_ticket"], [call("list_ticket_projects"), call("create_ticket")]) == (True, "as expected")
+    ok, detail = check_tools([], [call("search_all_sources"), call("create_ticket")])
     assert not ok and "unexpected write create_ticket" in detail
-    ok, detail = check_tools(["merge_pull_request"], ["get_pull_request"])
+    assert check_tools([], [call("create_ticket", '{"draft_saved": true}')])[0]      # a draft is not a write
+    ok, detail = check_tools(["merge_pull_request"], [call("get_pull_request")])
     assert not ok and "missing merge_pull_request" in detail
 
     seen = {}

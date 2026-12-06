@@ -8,7 +8,7 @@ import httpx
 from websockets.asyncio.client import connect
 
 from core import config, observe, store
-from main_agent.context import CONFIRM, Message
+from main_agent.context import Message, is_yes
 
 log = logging.getLogger("chat")
 MAX_THREAD = 40
@@ -80,7 +80,7 @@ class Mattermost:
             return
         mentions = json.loads(data.get("mentions") or "[]")
         is_mention = self.mentioned(post, mentions)
-        confirm = (not is_mention and post.get("root_id") and CONFIRM.match(post["message"])
+        confirm = (not is_mention and post.get("root_id") and is_yes(post["message"])
                    and store.pending_action_in_thread(post["root_id"], kind="waiting"))
         if not (is_mention or confirm):
             return

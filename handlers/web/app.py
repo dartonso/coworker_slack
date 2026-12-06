@@ -339,6 +339,7 @@ def approval_page(request: Request, aid: str):
         raise HTTPException(404, "No approval with that id")
     return templates.TemplateResponse(request, "approve.html", {
         "a": a, "p": a["payload"], "user": sso_user(request), "expired": _expired(a), "status": status,
+        "own_request": request.query_params.get("error") == "own",
         "stamp": store.state_stamp(), "mm_url": config.MATTERMOST_URL})
 
 
@@ -352,6 +353,8 @@ async def approval_decide(request: Request, aid: str):
     if not a or _expired(a) or a["state"] != "pending":
         return RedirectResponse(f"/approve/{aid}", status_code=303)
     approve = decision == "approve"
+    if approve and user.lower() == (a["requested_by"] or "").lower():
+        return RedirectResponse(f"/approve/{aid}?error=own", status_code=303)   # someone else must sign off
     if not store.decide_approval(aid, "approved" if approve else "rejected", user):
         return RedirectResponse(f"/approve/{aid}", status_code=303)
     log.info("approval %s %s by %s", aid, "approved" if approve else "declined", user)

@@ -361,8 +361,11 @@ def decide_approval(aid, state, by, result=None):
     """pending -> approved/rejected (once); approved -> executed/failed."""
     allowed = {"approved": "pending", "rejected": "pending", "executed": "approved", "failed": "approved"}
     with db() as c:
+        # Separation of duties: the person who asked for a critical action cannot approve it themselves.
+        own = " AND (requested_by IS NULL OR lower(requested_by) != lower(?))" if state == "approved" else ""
         cur = c.execute("UPDATE approvals SET state=?, decided_by=COALESCE(decided_by, ?), decided_at=COALESCE("
-                        "decided_at, ?), result=? WHERE id=? AND state=?", (state, by, now(), result, aid, allowed[state]))
+                        "decided_at, ?), result=? WHERE id=? AND state=?" + own,
+                        (state, by, now(), result, aid, allowed[state], *((by,) if own else ())))
         return cur.rowcount == 1
 
 

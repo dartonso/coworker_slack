@@ -82,7 +82,7 @@ Everything that checks the coworker is in `evals/`.
 
 | Command | What it checks | Cost |
 |---|---|---|
-| `.venv/bin/python -m pytest -q` | 29 tests: full chat flows over a real MCP session, with fake systems and a scripted model | free |
+| `.venv/bin/python -m pytest -q` | 30 tests: full chat flows over a real MCP session, with fake systems and a scripted model | free |
 | `.venv/bin/python evals/orchestrator_eval.py` | The real orchestrator model picks the right tools and writes short replies | a few cents |
 | `.venv/bin/python evals/user_journeys.py` | Real end-to-end conversations in chat. Each step is just the person's message and the tools expected; an LLM judge grades the reply against what the run actually did (grounded, answers the request, follows the rules, style) | under $1 |
 | `.venv/bin/python evals/smoke.py` | Every system answers with the provisioned credentials | free |

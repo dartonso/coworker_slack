@@ -45,10 +45,14 @@ def load_journeys():
     return JOURNEYS
 
 
-def check_tools(expected, used):
-    """Every expected tool was called; no write tool was called that wasn't expected."""
+def check_tools(expected, calls):
+    """Every expected tool was called; no write tool wrote anything that wasn't expected.
+
+    calls: the run's tool events. A write tool that only saved a draft (nothing written yet) is not a write."""
+    used = [c["name"] for c in calls]
+    wrote = {c["name"] for c in calls if c["name"] in WRITE_TOOLS and '"draft_saved": true' not in (c.get("output") or "")}
     missing = [t for t in expected if t not in used]
-    extra_writes = sorted({t for t in used if t in WRITE_TOOLS and t not in expected})
+    extra_writes = sorted(wrote - set(expected))
     problems = ([f"missing {', '.join(missing)}"] if missing else []) + \
                ([f"unexpected write {', '.join(extra_writes)}"] if extra_writes else [])
     return not problems, "; ".join(problems) or "as expected"
@@ -99,8 +103,9 @@ def run_journey(j, mm, me, channels):
         posts = mm.get(f"/api/v4/posts/{root}/thread").json()["posts"].values()
         replies = [x["message"] for x in sorted(posts, key=lambda x: x["create_at"])
                    if x["user_id"] != me and x["create_at"] > p["create_at"]]
-        used = [e["name"] for e in run.get("trace", []) if e["kind"] == "tool"]
-        tools_ok, tools_detail = check_tools(expected, used)
+        calls = [e for e in run.get("trace", []) if e["kind"] == "tool"]
+        used = [e["name"] for e in calls]
+        tools_ok, tools_detail = check_tools(expected, calls)
         try:
             verdict = judge(thread, text, run, replies, USER)
         except Exception as e:  # noqa: BLE001 - a judge that can't answer is a failed step, not a crash
